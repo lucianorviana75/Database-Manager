@@ -1,0 +1,153 @@
+import sqlite3
+import tkinter as tk
+from tkinter import messagebox, ttk
+
+# ===================
+# BANCO DE DADOS
+# ===================
+conn = sqlite3.connect("chamados.db")
+cursor = conn.cursor()
+
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS usuarios (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nome TEXT NOT NULL,
+    email TEXT NOT NULL
+)
+""")
+
+cursor.execute("""
+CREATE TABLE IF NOT EXISTS chamados (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    titulo TEXT NOT NULL,
+    descricao TEXT NOT NULL,
+    usuario_id INTEGER,
+    status TEXT DEFAULT 'Aberto',
+    FOREIGN KEY(usuario_id) REFERENCES usuarios(id)
+)
+""")
+
+conn.commit()
+
+# ===================
+# FUNÇÕES
+# ===================
+
+def cadastrar_usuario():
+    nome = entry_nome.get()
+    email = entry_email.get()
+
+    if nome == "" or email == "":
+        messagebox.showerror("Erro", "Preencha todos os campos")
+        return
+
+    cursor.execute("INSERT INTO usuarios (nome, email) VALUES (?, ?)", (nome, email))
+    conn.commit()
+    messagebox.showinfo("Sucesso", "Usuário cadastrado!")
+
+    entry_nome.delete(0, tk.END)
+    entry_email.delete(0, tk.END)
+    atualizar_usuarios()
+
+
+def abrir_chamado():
+    titulo = entry_titulo.get()
+    descricao = entry_desc.get()
+    usuario = combo_usuario.get()
+
+    if titulo == "" or descricao == "" or usuario == "":
+        messagebox.showerror("Erro", "Preencha todos os campos")
+        return
+
+    usuario_id = usuario.split(" - ")[0]
+
+    cursor.execute("""
+        INSERT INTO chamados (titulo, descricao, usuario_id)
+        VALUES (?, ?, ?)
+    """, (titulo, descricao, usuario_id))
+
+    conn.commit()
+    messagebox.showinfo("Sucesso", "Chamado aberto!")
+
+    entry_titulo.delete(0, tk.END)
+    entry_desc.delete(0, tk.END)
+    listar_chamados()
+
+
+def atualizar_usuarios():
+    combo_usuario["values"] = []
+    cursor.execute("SELECT id, nome FROM usuarios")
+    usuarios = cursor.fetchall()
+    combo_usuario["values"] = [f"{u[0]} - {u[1]}" for u in usuarios]
+
+
+def listar_chamados():
+    for row in tree.get_children():
+        tree.delete(row)
+
+    cursor.execute("""
+        SELECT c.id, c.titulo, u.nome, c.status 
+        FROM chamados c
+        LEFT JOIN usuarios u ON u.id = c.usuario_id
+    """)
+    for chamado in cursor.fetchall():
+        tree.insert("", tk.END, values=chamado)
+
+
+# ===================
+# INTERFACE
+# ===================
+
+janela = tk.Tk()
+janela.title("Sistema de Chamados")
+janela.geometry("700x500")
+
+# === Cadastro usuário ===
+frame_user = tk.LabelFrame(janela, text="Cadastro de Usuário")
+frame_user.pack(fill="x", padx=10, pady=5)
+
+tk.Label(frame_user, text="Nome").grid(row=0, column=0)
+entry_nome = tk.Entry(frame_user)
+entry_nome.grid(row=0, column=1)
+
+tk.Label(frame_user, text="Email").grid(row=0, column=2)
+entry_email = tk.Entry(frame_user)
+entry_email.grid(row=0, column=3)
+
+tk.Button(frame_user, text="Cadastrar", command=cadastrar_usuario).grid(row=0, column=4, padx=10)
+
+# === Chamados ===
+frame_chamado = tk.LabelFrame(janela, text="Abrir Chamado")
+frame_chamado.pack(fill="x", padx=10, pady=5)
+
+tk.Label(frame_chamado, text="Título").grid(row=0, column=0)
+entry_titulo = tk.Entry(frame_chamado)
+entry_titulo.grid(row=0, column=1)
+
+tk.Label(frame_chamado, text="Descrição").grid(row=0, column=2)
+entry_desc = tk.Entry(frame_chamado)
+entry_desc.grid(row=0, column=3)
+
+tk.Label(frame_chamado, text="Usuário").grid(row=0, column=4)
+combo_usuario = ttk.Combobox(frame_chamado)
+combo_usuario.grid(row=0, column=5)
+
+tk.Button(frame_chamado, text="Abrir", command=abrir_chamado).grid(row=0, column=6, padx=10)
+
+# === Lista ===
+frame_lista = tk.LabelFrame(janela, text="Chamados")
+frame_lista.pack(fill="both", expand=True, padx=10, pady=5)
+
+tree = ttk.Treeview(frame_lista, columns=("ID", "Título", "Usuário", "Status"), show="headings")
+tree.heading("ID", text="ID")
+tree.heading("Título", text="Título")
+tree.heading("Usuário", text="Usuário")
+tree.heading("Status", text="Status")
+
+tree.pack(fill="both", expand=True)
+
+# Inicialização
+atualizar_usuarios()
+listar_chamados()
+
+janela.mainloop()
